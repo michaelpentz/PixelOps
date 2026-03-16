@@ -7,6 +7,7 @@ import { startGameLoop } from '../../office/engine/gameLoop';
 import { renderFrame } from '../../office/engine/renderer';
 import type { OfficeLayout } from '../../office/types';
 import { AgentLabels, type AgentInfo } from './AgentLabels';
+import { ActiveConnections } from './ActiveConnections';
 
 import defaultLayout from '../../assets/default-layout.json';
 
@@ -18,9 +19,11 @@ type AgentIdMap = Map<string, number>;
 interface Props {
   agents: Map<string, AgentState>;
   activeIntegrations: Set<string>;
+  activeMCP: Set<string>;
+  activeSkills: Set<string>;
 }
 
-export function OfficeCanvas({ agents, activeIntegrations }: Props) {
+export function OfficeCanvas({ agents, activeIntegrations, activeMCP, activeSkills }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -141,7 +144,12 @@ export function OfficeCanvas({ agents, activeIntegrations }: Props) {
           officeState.setAgentActive(engineId, isActive);
         }
         if (isActive) {
-          const targetStation = mapStatusToStation(agentState.status);
+          // Prefer the station assigned by the backend (respects agent-specific
+          // routing, e.g. Codex → code-bench, Gemini → research), fall back to
+          // a status-based default for vanilla Claude subagents.
+          const targetStation = agentState.station && agentState.station !== 'command'
+            ? agentState.station
+            : mapStatusToStation(agentState.status);
           const currentSeat = ch.seatId ? officeState.seats.get(ch.seatId) : null;
           const atCorrectStation = currentSeat && currentSeat.station === targetStation;
 
@@ -172,8 +180,6 @@ export function OfficeCanvas({ agents, activeIntegrations }: Props) {
 
     setAgentInfoMap(newInfoMap);
   }, [agents, resolveEngineId]);
-
-  void activeIntegrations;
 
   const getCharacters = useCallback(() => {
     return officeStateRef.current?.getCharacters() ?? [];
@@ -208,6 +214,11 @@ export function OfficeCanvas({ agents, activeIntegrations }: Props) {
         panY={panYRef.current}
         cols={layoutRef.current.cols}
         rows={layoutRef.current.rows}
+      />
+      <ActiveConnections
+        activeIntegrations={activeIntegrations}
+        activeMCP={activeMCP}
+        activeSkills={activeSkills}
       />
     </div>
   );

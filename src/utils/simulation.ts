@@ -151,20 +151,20 @@ const SEQ_GEMINI_RESEARCH: PartialEvent[] = [
   },
   {
     agentId: 'gemini', model: 'gemini-3.1-pro' as AgentModel,
-    status: 'thinking' as AgentStatus, station: 'research-station' as StationId,
+    status: 'thinking' as AgentStatus, station: 'research' as StationId,
     boost: 'deep-think' as BoostMode,
     message: 'Deep-thinking on vector DB landscape…',
   },
   {
     agentId: 'gemini', model: 'gemini-3.1-pro' as AgentModel,
-    status: 'thinking' as AgentStatus, station: 'research-station' as StationId,
+    status: 'thinking' as AgentStatus, station: 'research' as StationId,
     boost: 'deep-think' as BoostMode,
     message: 'Synthesising findings across 14 sources…',
     mcpServer: 'brave-search',
   },
   {
     agentId: 'gemini', model: 'gemini-3.1-pro' as AgentModel,
-    status: 'idle' as AgentStatus, station: 'research-station' as StationId,
+    status: 'idle' as AgentStatus, station: 'research' as StationId,
     boost: null,
     message: 'Research complete. Returning summary to Opus.',
   },
@@ -253,7 +253,7 @@ const SEQ_FULL_TEAM: PartialEvent[] = [
   },
   {
     agentId: 'gemini', model: 'gemini-3.0-pro' as AgentModel,
-    status: 'thinking' as AgentStatus, station: 'research-station' as StationId,
+    status: 'thinking' as AgentStatus, station: 'research' as StationId,
     boost: 'thinking-high' as BoostMode,
     message: 'Identifying UX improvements from analytics data…',
     mcpServer: 'postgres',
@@ -282,7 +282,7 @@ const SEQ_FULL_TEAM: PartialEvent[] = [
   },
   {
     agentId: 'gemini', model: 'gemini-3.0-pro' as AgentModel,
-    status: 'idle' as AgentStatus, station: 'research-station' as StationId,
+    status: 'idle' as AgentStatus, station: 'research' as StationId,
     boost: null,
     message: 'UX report ready. Key insight: reduce modal depth.',
   },

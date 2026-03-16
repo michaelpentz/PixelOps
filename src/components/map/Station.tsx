@@ -77,7 +77,7 @@ const ROOMS: Record<string, RoomConfig> = {
       { src: plant,      x: 140, y: 60, w: 26, h: 42 },
     ],
   },
-  'research-station': {
+  'research': {
     floor: floor8, // dark tile — library
     furniture: [
       { src: doubleBookshelf, x: 8,   y: 6,  w: 44, h: 38 },

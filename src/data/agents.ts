@@ -13,8 +13,8 @@ export const AGENTS: Agent[] = [
   { id: 'codex52',  name: 'Codex 5.2',   model: 'gpt-5.2-codex',   provider: 'codex',  color: '#f87171', homeStation: 'terminal',         sprite: '🤖' },
   { id: 'mini',     name: 'GPT-5 Mini',  model: 'gpt-5-mini',       provider: 'codex',  color: '#94a3b8', homeStation: 'test-lab',         sprite: '🤖' },
   // Gemini agents
-  { id: 'gemini31', name: 'Gemini 3.1',  model: 'gemini-3.1-pro',  provider: 'gemini', color: '#4ade80', homeStation: 'research-station', sprite: '🤖' },
-  { id: 'gemini30', name: 'Gemini 3.0',  model: 'gemini-3.0-pro',  provider: 'gemini', color: '#2dd4bf', homeStation: 'research-station', sprite: '🤖' },
+  { id: 'gemini31', name: 'Gemini 3.1',  model: 'gemini-3.1-pro',  provider: 'gemini', color: '#4ade80', homeStation: 'research', sprite: '🤖' },
+  { id: 'gemini30', name: 'Gemini 3.0',  model: 'gemini-3.0-pro',  provider: 'gemini', color: '#2dd4bf', homeStation: 'research', sprite: '🤖' },
   { id: 'flash',    name: 'Flash 2.5',   model: 'gemini-2.5-flash', provider: 'gemini', color: '#facc15', homeStation: 'terminal',         sprite: '🤖' },
 ];
 

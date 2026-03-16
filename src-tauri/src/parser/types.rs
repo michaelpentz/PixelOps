@@ -188,20 +188,26 @@ impl fmt::Display for AgentStatus {
 }
 
 /// Physical workstation in the workshop map where an agent can be located.
+/// Names must match the `"station"` strings in `default-layout.json` seats.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
-#[serde(rename_all = "camelCase")]
 pub enum StationId {
     /// Central command desk — default starting position for all agents.
+    #[serde(rename = "command")]
     Command,
     /// Code bench — where agents write and edit source files.
+    #[serde(rename = "code-bench")]
     CodeBench,
     /// Test lab — where agents run test suites and analyse results.
+    #[serde(rename = "test-lab")]
     TestLab,
     /// Research station — where agents browse the web or read documentation.
+    #[serde(rename = "research")]
     ResearchStation,
     /// Terminal — where agents execute shell commands and scripts.
+    #[serde(rename = "terminal")]
     Terminal,
     /// Deploy dock — where agents build, package, and release artefacts.
+    #[serde(rename = "deploy-dock")]
     DeployDock,
 }
 

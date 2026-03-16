@@ -6,7 +6,7 @@ import { LogDrawer } from './components/layout/LogDrawer';
 import { OfficeCanvas } from './components/map/OfficeCanvas';
 import { TerminalPanel } from './components/terminal/TerminalPanel';
 import { AchievementToast } from './components/overlays/AchievementToast';
-import { useAgentStates, useStats, useLogs, useActiveIntegrations } from './hooks/useAgentEvents';
+import { useAgentStates, useStats, useLogs, useActiveIntegrations, useActiveMCP, useActiveSkills } from './hooks/useAgentEvents';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
   state = { error: null as string | null };
@@ -28,6 +28,8 @@ function Dashboard() {
   const stats = useStats();
   const logs = useLogs();
   const activeIntegrations = useActiveIntegrations();
+  const activeMCP = useActiveMCP();
+  const activeSkills = useActiveSkills();
   const [terminalOpen, setTerminalOpen] = useState(false);
 
   return (
@@ -41,6 +43,8 @@ function Dashboard() {
           <OfficeCanvas
             agents={agentStates}
             activeIntegrations={activeIntegrations}
+            activeMCP={activeMCP}
+            activeSkills={activeSkills}
           />
         </div>
 

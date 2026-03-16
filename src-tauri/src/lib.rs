@@ -4,7 +4,7 @@ pub mod state;
 pub mod terminal;
 pub mod watcher;
 
-use commands::dashboard::{get_active_integrations, get_active_skill, get_agent_states, get_logs, get_stats};
+use commands::dashboard::{get_active_integrations, get_active_mcp_servers, get_active_skills, get_agent_states, get_logs, get_stats};
 use commands::terminal::{kill_shell, resize_pty, spawn_shell, write_stdin};
 use state::{AgentRegistry, AppState};
 use terminal::PtyManager;
@@ -30,7 +30,8 @@ pub fn run() {
             get_stats,
             get_logs,
             get_active_integrations,
-            get_active_skill,
+            get_active_mcp_servers,
+            get_active_skills,
             // Terminal commands
             spawn_shell,
             write_stdin,

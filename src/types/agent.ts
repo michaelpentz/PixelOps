@@ -23,7 +23,7 @@ export type BoostMode =
 
 export type AgentStatus = 'idle' | 'thinking' | 'coding' | 'delegating' | 'bash' | 'reviewing';
 
-export type StationId = 'command' | 'code-bench' | 'test-lab' | 'research-station' | 'terminal' | 'deploy-dock';
+export type StationId = 'command' | 'code-bench' | 'test-lab' | 'research' | 'terminal' | 'deploy-dock';
 
 export interface Agent {
   id: string;

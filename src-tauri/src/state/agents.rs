@@ -11,6 +11,12 @@ pub struct AgentRegistry {
     last_status: HashMap<String, AgentStatus>,
     /// Per-agent workflow step tracker: counts consecutive delegate+active steps
     workflow_pending: HashMap<String, WorkflowStep>,
+    /// Unique external integrations seen during this session.
+    active_integrations: HashSet<String>,
+    /// Unique MCP servers seen during this session.
+    active_mcp_servers: HashSet<String>,
+    /// Unique skills seen during this session.
+    active_skills: HashSet<String>,
 }
 
 /// Tracks the in-progress step of a delegate→work→idle workflow per agent
@@ -29,6 +35,9 @@ impl AgentRegistry {
             achievements_unlocked: HashSet::new(),
             last_status: HashMap::new(),
             workflow_pending: HashMap::new(),
+            active_integrations: HashSet::new(),
+            active_mcp_servers: HashSet::new(),
+            active_skills: HashSet::new(),
         }
     }
 
@@ -107,6 +116,23 @@ impl AgentRegistry {
             let boost_name = format!("{:?}", boost);
             if !self.stats.boosts_used.contains(&boost_name) {
                 self.stats.boosts_used.push(boost_name);
+            }
+        }
+
+        // --- Track active integrations, MCP servers, and skills ---
+        if let Some(ref name) = event.integration {
+            if !name.is_empty() {
+                self.active_integrations.insert(name.clone());
+            }
+        }
+        if let Some(ref name) = event.mcp_server {
+            if !name.is_empty() {
+                self.active_mcp_servers.insert(name.clone());
+            }
+        }
+        if let Some(ref name) = event.skill_active {
+            if !name.is_empty() {
+                self.active_skills.insert(name.clone());
             }
         }
 
@@ -223,5 +249,17 @@ impl AgentRegistry {
     /// Current aggregate dashboard statistics.
     pub fn get_stats(&self) -> DashboardStats {
         self.stats.clone()
+    }
+
+    pub fn get_active_integrations(&self) -> Vec<String> {
+        self.active_integrations.iter().cloned().collect()
+    }
+
+    pub fn get_active_mcp_servers(&self) -> Vec<String> {
+        self.active_mcp_servers.iter().cloned().collect()
+    }
+
+    pub fn get_active_skills(&self) -> Vec<String> {
+        self.active_skills.iter().cloned().collect()
     }
 }
