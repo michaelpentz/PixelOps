@@ -427,26 +427,67 @@ export class OfficeState {
     const seat = this.seats.get(ch.seatId);
     if (!seat) return;
 
-    // Walk to one tile below the seat to avoid walking through the desk
-    const approachRow = seat.seatRow + 1;
-    const path = findPath(ch.tileCol, ch.tileRow, seat.seatCol, approachRow, this.tileMap, this.blockedTiles);
+    // Already at the seat tile or adjacent — sit down directly
+    const dx = Math.abs(ch.tileCol - seat.seatCol);
+    const dy = Math.abs(ch.tileRow - seat.seatRow);
+    if (dx + dy <= 1) {
+      this.sitDown(ch, seat);
+      return;
+    }
 
-    if (path.length > 0) {
-      ch.path = path;
+    // Try multiple approach tiles around the seat (below, above, left, right)
+    const approaches = [
+      { col: seat.seatCol, row: seat.seatRow + 1 },
+      { col: seat.seatCol, row: seat.seatRow - 1 },
+      { col: seat.seatCol - 1, row: seat.seatRow },
+      { col: seat.seatCol + 1, row: seat.seatRow },
+    ];
+
+    // Temporarily unblock own seat tile for pathfinding
+    let bestPath: Array<{ col: number; row: number }> = [];
+    this.withOwnSeatUnblocked(ch, () => {
+      for (const approach of approaches) {
+        if (!isWalkable(approach.col, approach.row, this.tileMap, this.blockedTiles)) continue;
+        const path = findPath(ch.tileCol, ch.tileRow, approach.col, approach.row, this.tileMap, this.blockedTiles);
+        if (path.length > 0 && (bestPath.length === 0 || path.length < bestPath.length)) {
+          bestPath = path;
+        }
+      }
+      // Also try pathing directly to the seat tile
+      if (bestPath.length === 0) {
+        const direct = findPath(ch.tileCol, ch.tileRow, seat.seatCol, seat.seatRow, this.tileMap, this.blockedTiles);
+        if (direct.length > 0) bestPath = direct;
+      }
+    });
+
+    if (bestPath.length > 0) {
+      ch.path = bestPath;
       ch.moveProgress = 0;
       ch.state = CharacterState.WALK;
       ch.frame = 0;
       ch.frameTimer = 0;
-    } else if (ch.tileCol === seat.seatCol && (ch.tileRow === approachRow || ch.tileRow === seat.seatRow)) {
-      // Already adjacent — sit down
-      ch.y += CHARACTER_SITTING_OFFSET_PX;
-      ch.state = CharacterState.TYPE;
-      ch.dir = seat.facingDir;
-      ch.frame = 0;
-      ch.frameTimer = 0;
-      if (!ch.isActive) {
-        ch.seatTimer = INACTIVE_SEAT_TIMER_MIN_SEC + Math.random() * INACTIVE_SEAT_TIMER_RANGE_SEC;
-      }
+    } else {
+      // Pathfinding failed — teleport to avoid sitting on floor
+      ch.tileCol = seat.seatCol;
+      ch.tileRow = seat.seatRow;
+      ch.x = seat.seatCol * TILE_SIZE + TILE_SIZE / 2;
+      ch.y = seat.seatRow * TILE_SIZE + TILE_SIZE / 2;
+      this.sitDown(ch, seat);
+    }
+  }
+
+  /** Make a character sit down at a seat */
+  private sitDown(ch: Character, seat: Seat): void {
+    ch.x = seat.seatCol * TILE_SIZE + TILE_SIZE / 2;
+    ch.y = seat.seatRow * TILE_SIZE + TILE_SIZE / 2 + CHARACTER_SITTING_OFFSET_PX;
+    ch.tileCol = seat.seatCol;
+    ch.tileRow = seat.seatRow;
+    ch.state = CharacterState.TYPE;
+    ch.dir = seat.facingDir;
+    ch.frame = 0;
+    ch.frameTimer = 0;
+    if (!ch.isActive) {
+      ch.seatTimer = INACTIVE_SEAT_TIMER_MIN_SEC + Math.random() * INACTIVE_SEAT_TIMER_RANGE_SEC;
     }
   }
 

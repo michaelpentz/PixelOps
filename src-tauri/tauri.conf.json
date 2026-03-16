@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "live-op-workshop",
+  "productName": "PixelOps",
   "version": "0.1.0",
-  "identifier": "com.mpent.live-op-workshop",
+  "identifier": "com.mpent.pixelops",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Live Op Tech — Agent Workshop",
+        "title": "PixelOps",
         "width": 1280,
         "height": 800,
         "minWidth": 900,

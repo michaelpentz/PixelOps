@@ -140,14 +140,21 @@ export function OfficeCanvas({ agents, activeIntegrations }: Props) {
         if (ch.isActive !== isActive) {
           officeState.setAgentActive(engineId, isActive);
         }
-        if (isActive && ch.state === 'idle') {
-          // Only act when idle — never interrupt walking or typing
+        if (isActive) {
           const targetStation = mapStatusToStation(agentState.status);
           const currentSeat = ch.seatId ? officeState.seats.get(ch.seatId) : null;
-          if (!currentSeat || currentSeat.station !== targetStation) {
+          const atCorrectStation = currentSeat && currentSeat.station === targetStation;
+
+          if (ch.state === 'idle') {
+            // Agent is idle in engine — send to correct station
+            if (!atCorrectStation) {
+              officeState.assignSeatInStation(engineId, targetStation);
+            } else {
+              officeState.sendToSeat(engineId);
+            }
+          } else if (ch.state === 'type' && !atCorrectStation) {
+            // Agent is typing at wrong station — reassign
             officeState.assignSeatInStation(engineId, targetStation);
-          } else {
-            officeState.sendToSeat(engineId);
           }
         }
       }
@@ -208,18 +215,18 @@ export function OfficeCanvas({ agents, activeIntegrations }: Props) {
 
 /** Derive a short friendly name from a model string */
 function friendlyModelName(model: string): string {
-  if (model.includes('opus-4-6') || model.includes('opus46')) return 'Opus';
-  if (model.includes('sonnet-4-6') || model.includes('sonnet46')) return 'Sonnet';
-  if (model.includes('haiku-4-5') || model.includes('haiku45')) return 'Haiku';
+  if (model.includes('opus-4-6') || model.includes('opus46')) return 'Opus 4.6';
+  if (model.includes('sonnet-4-6') || model.includes('sonnet46')) return 'Sonnet 4.6';
+  if (model.includes('haiku-4-5') || model.includes('haiku45')) return 'Haiku 4.5';
   if (model.includes('sonnet-4-5') || model.includes('sonnet45')) return 'Sonnet 4.5';
   if (model.includes('opus-4-5') || model.includes('opus45')) return 'Opus 4.5';
   if (model.includes('gpt-5.4')) return 'Codex 5.4';
   if (model.includes('gpt-5.3')) return 'Codex 5.3';
   if (model.includes('gpt-5.2')) return 'Codex 5.2';
-  if (model.includes('gpt-5-mini')) return 'Mini';
-  if (model.includes('gemini-3.1')) return 'Gemini Pro';
-  if (model.includes('gemini-3.0')) return 'Gemini 3';
-  if (model.includes('gemini-2.5')) return 'Flash';
+  if (model.includes('gpt-5-mini')) return 'GPT-5 Mini';
+  if (model.includes('gemini-3.1')) return 'Gemini 3.1';
+  if (model.includes('gemini-3.0')) return 'Gemini 3.0';
+  if (model.includes('gemini-2.5')) return 'Flash 2.5';
   if (model.includes('opus')) return 'Opus';
   if (model.includes('sonnet')) return 'Sonnet';
   if (model.includes('haiku')) return 'Haiku';

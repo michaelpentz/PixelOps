@@ -4,6 +4,9 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AgentState } from '../types/agent';
 import type { AgentEvent, DashboardStats, LogEntry } from '../types/events';
 
+/** External CLI agent IDs that get delayed idle transitions */
+const EXTERNAL_CLI_AGENTS = new Set(['codex-cli', 'gemini-cli', 'external-cli']);
+const MIN_ACTIVE_MS = 5000;
 
 // Shared helper: apply an AgentEvent to the agent-states map
 function applyEventToStates(
@@ -12,12 +15,29 @@ function applyEventToStates(
 ): Map<string, AgentState> {
   const next = new Map(prev);
   const existing = next.get(e.agentId);
+  // Keep existing model if the event carries the default fallback (sonnet-4-6)
+  // and we already have a real model from a prior assistant event.
+  const model = (e.model === 'sonnet-4-6' && existing?.model && existing.model !== 'sonnet-4-6')
+    ? existing.model
+    : e.model;
+
+  // For external CLI agents going idle while previously active,
+  // keep the active status — the delayed idle will be applied by a timer.
+  let status = e.status;
+  let station = e.station;
+  if (EXTERNAL_CLI_AGENTS.has(e.agentId) && e.status === 'idle') {
+    if (existing && existing.status !== 'idle') {
+      status = existing.status;
+      station = existing.station;
+    }
+  }
+
   next.set(e.agentId, {
     agentId: e.agentId,
-    model: e.model,
-    status: e.status,
-    station: e.station,
-    boost: e.boost,
+    model,
+    status,
+    station,
+    boost: e.boost ?? existing?.boost ?? null,
     bubble: e.message ?? '',
     tokensTotal: (existing?.tokensTotal ?? 0) + e.tokensUsed,
     xp: existing?.xp ?? 0,
@@ -29,6 +49,26 @@ function applyEventToStates(
 
 export function useAgentStates(): Map<string, AgentState> {
   const [states, setStates] = useState<Map<string, AgentState>>(new Map());
+  const idleTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  /** Schedule a delayed idle transition for an external CLI agent */
+  const scheduleDelayedIdle = (agentId: string) => {
+    // Clear any existing timer
+    const existing = idleTimersRef.current.get(agentId);
+    if (existing) clearTimeout(existing);
+
+    const timer = setTimeout(() => {
+      idleTimersRef.current.delete(agentId);
+      setStates((prev) => {
+        const agent = prev.get(agentId);
+        if (!agent || agent.status === 'idle') return prev;
+        const next = new Map(prev);
+        next.set(agentId, { ...agent, status: 'idle', station: 'command' });
+        return next;
+      });
+    }, MIN_ACTIVE_MS);
+    idleTimersRef.current.set(agentId, timer);
+  };
 
   useEffect(() => {
     let unlisten: UnlistenFn | null = null;
@@ -44,7 +84,21 @@ export function useAgentStates(): Map<string, AgentState> {
 
       // Listen for live updates from Tauri
       unlisten = await listen<AgentEvent>('agent-event', (event) => {
-        setStates((prev) => applyEventToStates(prev, event.payload));
+        const e = event.payload;
+
+        // For external CLI agents going idle, schedule a delayed transition
+        if (EXTERNAL_CLI_AGENTS.has(e.agentId) && e.status === 'idle') {
+          setStates((prev) => {
+            const existing = prev.get(e.agentId);
+            // Only delay if the agent was previously active
+            if (existing && existing.status !== 'idle') {
+              scheduleDelayedIdle(e.agentId);
+            }
+            return applyEventToStates(prev, e);
+          });
+        } else {
+          setStates((prev) => applyEventToStates(prev, e));
+        }
       });
     };
 

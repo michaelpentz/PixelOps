@@ -33,15 +33,21 @@ use crate::parser::types::{AgentEvent, AgentModel, AgentStatus, BoostMode, FileC
 
 /// Parse a single JSONL line from a Claude Code session log.
 /// Returns None for malformed lines or lines that don't produce a meaningful event.
-pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
+pub fn parse_claude_line(line: &str, agent_id: &str) -> Vec<AgentEvent> {
     let line = line.trim();
     if line.is_empty() {
-        return None;
+        return vec![];
     }
 
-    let value: Value = serde_json::from_str(line).ok()?;
+    let value: Value = match serde_json::from_str(line) {
+        Ok(v) => v,
+        Err(_) => return vec![],
+    };
 
-    let entry_type = value.get("type")?.as_str()?;
+    let entry_type = match value.get("type").and_then(|v| v.as_str()) {
+        Some(t) => t,
+        None => return vec![],
+    };
 
     // Parse timestamp – fall back to now if absent / malformed.
     let timestamp: DateTime<Utc> = value
@@ -69,7 +75,7 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                             None
                         });
                         let message = content_text.as_deref().map(|t| truncate_bubble(t, 60));
-                        return Some(AgentEvent {
+                        return vec![AgentEvent {
                             timestamp,
                             agent_id: agent_id.to_string(),
                             model: AgentModel::Sonnet46,
@@ -85,7 +91,7 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                             tokens_used: 0,
                             skill_active: None,
                             extension_active: None,
-                        });
+                        }];
                     }
                 }
             }
@@ -95,10 +101,10 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                 .as_deref()
                 .map(|t| truncate_bubble(t, 60));
 
-            Some(AgentEvent {
+            vec![AgentEvent {
                 timestamp,
                 agent_id: agent_id.to_string(),
-                model: AgentModel::Sonnet46, // human turns don't carry model info
+                model: AgentModel::Sonnet46,
                 status: AgentStatus::Idle,
                 station: StationId::Command,
                 boost: None,
@@ -111,15 +117,21 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                 tokens_used: 0,
                 skill_active: None,
                 extension_active: None,
-            })
+            }]
         }
 
         // ------------------------------------------------------------------ assistant turn
         "assistant" => {
-            let msg_obj = value.get("message")?;
+            let msg_obj = match value.get("message") {
+                Some(m) => m,
+                None => return vec![],
+            };
             let model = parse_model(msg_obj.get("model").and_then(|v| v.as_str()));
             let tokens_used = extract_tokens(msg_obj);
-            let content_arr = msg_obj.get("content")?.as_array()?;
+            let content_arr = match msg_obj.get("content").and_then(|c| c.as_array()) {
+                Some(a) => a,
+                None => return vec![],
+            };
 
             let boost = detect_boost(&value);
 
@@ -139,9 +151,7 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                             first_text = block.get("text").and_then(|v| v.as_str()).map(|s| s.to_string());
                         }
                     }
-                    "thinking" => {
-                        // thinking block present – already captured by detect_boost; no extra action needed
-                    }
+                    "thinking" => {}
                     "tool_use" => {
                         if tool_name.is_none() {
                             let name = block
@@ -152,7 +162,6 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
 
                             let input = block.get("input").cloned().unwrap_or(Value::Null);
 
-                            // Detect bash command
                             if name == "Bash" || name == "bash" || name == "computer" {
                                 bash_command = input
                                     .get("command")
@@ -160,7 +169,6 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                                     .map(|s| s.to_string());
                             }
 
-                            // Detect file edits / writes
                             if name == "str_replace_editor"
                                 || name == "write_file"
                                 || name == "Edit"
@@ -181,24 +189,19 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                                 }
                             }
 
-                            // Detect subagent CLI invocations inside bash
                             if let Some(ref cmd) = bash_command {
                                 subagent_model = detect_subagent_model(cmd);
                             }
 
-                            // Detect skill / extension from tool name prefix  (mcp__<server>__<tool>)
                             if name.starts_with("mcp__") {
-                                // e.g. mcp__filesystem__read_file  →  server = "filesystem"
                                 let parts: Vec<&str> = name.splitn(3, "__").collect();
                                 if parts.len() >= 3 {
                                     skill_active = Some(parts[1].to_string());
                                 }
                             }
 
-                            // Task tool → spawns a sub-agent
-                            if name == "Task" || name == "dispatch_agent" {
+                            if name == "Task" || name == "dispatch_agent" || name == "Agent" {
                                 if subagent_model.is_none() {
-                                    // Try to read model from input
                                     let task_model_str = input
                                         .get("model")
                                         .and_then(|v| v.as_str());
@@ -213,58 +216,80 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                 }
             }
 
-            // Determine status
             let status = determine_status(&tool_name, &bash_command, &subagent_model);
+            let station = detect_station(tool_name.as_deref(), bash_command.as_deref());
+            let integration = bash_command.as_deref().and_then(detect_integration);
+            let mcp_server = tool_name.as_deref().and_then(detect_mcp_server);
+            let message = first_text.as_deref().map(|t| truncate_bubble(t, 60));
 
-            // Detect station
-            let station = detect_station(
-                tool_name.as_deref(),
-                bash_command.as_deref(),
-            );
-
-            // Detect integration
-            let integration = bash_command
-                .as_deref()
-                .and_then(detect_integration);
-
-            // Detect MCP server
-            let mcp_server = tool_name
-                .as_deref()
-                .and_then(detect_mcp_server);
-
-            // Build speech bubble text
-            let message = first_text
-                .as_deref()
-                .map(|t| truncate_bubble(t, 60));
-
-            Some(AgentEvent {
+            let main_event = AgentEvent {
                 timestamp,
                 agent_id: agent_id.to_string(),
-                model,
+                model: model.clone(),
                 status,
                 station,
                 boost,
                 message,
                 tool_call: tool_name,
                 files_changed,
-                bash_command,
+                bash_command: bash_command.clone(),
                 integration,
                 mcp_server,
                 tokens_used,
                 skill_active,
                 extension_active: None,
-            })
+            };
+
+            let mut events = vec![main_event];
+
+            // If a subagent CLI was detected via bash, emit a synthetic event
+            // for the external agent so it gets its own sprite on the dashboard.
+            if let Some(ref sub_model) = subagent_model {
+                let sub_agent_id = match sub_model {
+                    AgentModel::Gpt54 | AgentModel::Gpt54Fast => "codex-cli",
+                    AgentModel::Gpt53Codex => "codex-cli",
+                    AgentModel::Gpt52Codex => "codex-cli",
+                    AgentModel::Gpt51CodexMax | AgentModel::Gpt51CodexMini => "codex-cli",
+                    AgentModel::Gpt5Mini => "codex-cli",
+                    AgentModel::Gemini31Pro | AgentModel::Gemini31FlashLite => "gemini-cli",
+                    AgentModel::Gemini30Pro | AgentModel::Gemini30Flash => "gemini-cli",
+                    AgentModel::Gemini25Flash => "gemini-cli",
+                    _ => "external-cli",
+                };
+                let sub_bubble = bash_command
+                    .as_deref()
+                    .map(|cmd| truncate_bubble(cmd, 60));
+
+                events.push(AgentEvent {
+                    timestamp,
+                    agent_id: sub_agent_id.to_string(),
+                    model: sub_model.clone(),
+                    status: AgentStatus::Bash,
+                    station: StationId::Terminal,
+                    boost: None,
+                    message: sub_bubble,
+                    tool_call: Some("Bash".to_string()),
+                    files_changed: vec![],
+                    bash_command,
+                    integration: None,
+                    mcp_server: None,
+                    tokens_used: 0,
+                    skill_active: None,
+                    extension_active: None,
+                });
+            }
+
+            events
         }
 
         // ------------------------------------------------------------------ tool_result
         "tool_result" => {
-            // Tool results mark completion; status goes back toward Idle / Reviewing
             let content_text = extract_tool_result_text(&value);
             let message = content_text
                 .as_deref()
                 .map(|t| truncate_bubble(t, 60));
 
-            Some(AgentEvent {
+            vec![AgentEvent {
                 timestamp,
                 agent_id: agent_id.to_string(),
                 model: AgentModel::Sonnet46,
@@ -280,11 +305,11 @@ pub fn parse_claude_line(line: &str, agent_id: &str) -> Option<AgentEvent> {
                 tokens_used: 0,
                 skill_active: None,
                 extension_active: None,
-            })
+            }]
         }
 
         // ------------------------------------------------------------------ system / unknown
-        _ => None,
+        _ => vec![],
     }
 }
 
@@ -630,10 +655,10 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_malformed_returns_none() {
-        assert!(parse_claude_line("not json", "agent1").is_none());
-        assert!(parse_claude_line("", "agent1").is_none());
-        assert!(parse_claude_line("{}", "agent1").is_none());
+    fn test_parse_malformed_returns_empty() {
+        assert!(parse_claude_line("not json", "agent1").is_empty());
+        assert!(parse_claude_line("", "agent1").is_empty());
+        assert!(parse_claude_line("{}", "agent1").is_empty());
     }
 
     #[test]
@@ -685,26 +710,41 @@ mod tests {
     #[test]
     fn test_parse_assistant_tool_use() {
         let line = r#"{"type":"assistant","timestamp":"2025-01-01T00:00:00Z","message":{"id":"msg_01","model":"claude-sonnet-4-6-20251001","content":[{"type":"tool_use","id":"tu_01","name":"Bash","input":{"command":"cargo build"}}],"usage":{"input_tokens":100,"output_tokens":20}}}"#;
-        let event = parse_claude_line(line, "agent1").unwrap();
-        assert_eq!(event.tool_call, Some("Bash".to_string()));
-        assert_eq!(event.bash_command, Some("cargo build".to_string()));
-        assert_eq!(event.station, StationId::Terminal);
-        assert_eq!(event.tokens_used, 120);
+        let events = parse_claude_line(line, "agent1");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].tool_call, Some("Bash".to_string()));
+        assert_eq!(events[0].bash_command, Some("cargo build".to_string()));
+        assert_eq!(events[0].station, StationId::Terminal);
+        assert_eq!(events[0].tokens_used, 120);
     }
 
     #[test]
     fn test_parse_assistant_thinking() {
         let line = r#"{"type":"assistant","timestamp":"2025-01-01T00:00:00Z","message":{"id":"msg_02","model":"claude-sonnet-4-6","content":[{"type":"thinking","thinking":"Let me reason..."},{"type":"text","text":"I will now help you."}],"usage":{"input_tokens":50,"output_tokens":10}}}"#;
-        let event = parse_claude_line(line, "agent1").unwrap();
-        assert_eq!(event.boost, Some(BoostMode::ExtendedThinking));
-        assert!(event.message.is_some());
+        let events = parse_claude_line(line, "agent1");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].boost, Some(BoostMode::ExtendedThinking));
+        assert!(events[0].message.is_some());
     }
 
     #[test]
     fn test_parse_tool_result() {
         let line = r#"{"type":"tool_result","timestamp":"2025-01-01T00:00:00Z","tool_use_id":"tu_01","content":[{"type":"text","text":"Build succeeded"}]}"#;
-        let event = parse_claude_line(line, "agent1").unwrap();
-        assert_eq!(event.status, AgentStatus::Reviewing);
+        let events = parse_claude_line(line, "agent1");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].status, AgentStatus::Reviewing);
+    }
+
+    #[test]
+    fn test_parse_codex_subagent() {
+        let line = r#"{"type":"assistant","timestamp":"2025-01-01T00:00:00Z","message":{"id":"msg_03","model":"claude-opus-4-6","content":[{"type":"tool_use","id":"tu_02","name":"Bash","input":{"command":"codex exec \"hello\""}}],"usage":{"input_tokens":50,"output_tokens":10}}}"#;
+        let events = parse_claude_line(line, "main");
+        assert_eq!(events.len(), 2, "Should emit main + codex-cli events");
+        assert_eq!(events[0].agent_id, "main");
+        assert_eq!(events[0].status, AgentStatus::Delegating);
+        assert_eq!(events[1].agent_id, "codex-cli");
+        assert_eq!(events[1].status, AgentStatus::Bash);
+        assert_eq!(events[1].model, AgentModel::Gpt54);
     }
 
     #[test]

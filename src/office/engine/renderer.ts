@@ -283,7 +283,11 @@ export function renderScene(
 
     // Anchor at bottom-center of character — sitting offset already baked into ch.y
     const drawX = Math.round(offsetX + ch.x * zoom - cached.width / 2);
-    const drawY = Math.round(offsetY + ch.y * zoom - cached.height);
+    // Add a gentle 1px bob when typing (active) to make the working state visible
+    const typingBob = (ch.state === CharacterState.TYPE && ch.isActive)
+      ? Math.round(Math.sin(ch.frameTimer * 4) * zoom * 0.5)
+      : 0;
+    const drawY = Math.round(offsetY + ch.y * zoom - cached.height) + typingBob;
 
     // Sort characters by bottom of their tile (not center) so they render
     // in front of same-row furniture (e.g. chairs) but behind furniture

@@ -15,7 +15,7 @@ export function Header() {
       gap: 12,
     }}>
       <span style={{ fontWeight: 700, color: '#c084fc', fontSize: 14 }}>
-        ⚙️ Live Op Tech — Agent Workshop
+        ⚙️ PixelOps
       </span>
 
       {/* Spacer */}

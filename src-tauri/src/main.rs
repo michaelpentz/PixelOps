@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    live_op_workshop_lib::run()
+    pixelops_lib::run()
 }

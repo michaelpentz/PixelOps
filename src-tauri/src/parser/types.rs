@@ -27,43 +27,43 @@ impl fmt::Display for Provider {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum AgentModel {
     // ── Claude models ────────────────────────────────────────────────────────
-    /// Claude 4 Opus — highest-capability Claude 4 model, best for complex tasks.
+    #[serde(rename = "opus-4-6")]
     Opus46,
-    /// Claude 4 Sonnet — balanced Claude 4 model trading speed for capability.
+    #[serde(rename = "sonnet-4-6")]
     Sonnet46,
-    /// Claude 3.5 Haiku — fastest, most cost-efficient Claude 3.5 model.
+    #[serde(rename = "haiku-4-5")]
     Haiku45,
-    /// Claude 3.5 Sonnet — high-capability mid-tier Claude 3.5 model.
+    #[serde(rename = "sonnet-4-5")]
     Sonnet45,
-    /// Claude 3.5 Opus — top-of-range Claude 3.5 model for demanding workloads.
+    #[serde(rename = "opus-4-5")]
     Opus45,
 
     // ── Codex / GPT models ───────────────────────────────────────────────────
-    /// GPT-5.4 — flagship full GPT-5 generation model.
+    #[serde(rename = "gpt-5.4")]
     Gpt54,
-    /// GPT-5.4 Fast — lower-latency variant of GPT-5.4.
+    #[serde(rename = "gpt-5.4-fast")]
     Gpt54Fast,
-    /// GPT-5.3 Codex — Codex-tuned GPT-5.3 for code-generation tasks.
+    #[serde(rename = "gpt-5.3-codex")]
     Gpt53Codex,
-    /// GPT-5.2 Codex — earlier Codex-tuned GPT-5.2 baseline.
+    #[serde(rename = "gpt-5.2-codex")]
     Gpt52Codex,
-    /// GPT-5.1 Codex Max — extended-context Codex-tuned GPT-5.1.
+    #[serde(rename = "gpt-5.1-codex-max")]
     Gpt51CodexMax,
-    /// GPT-5.1 Codex Mini — compact Codex-tuned GPT-5.1 for quick tasks.
+    #[serde(rename = "gpt-5.1-codex-mini")]
     Gpt51CodexMini,
-    /// GPT-5 Mini — smallest GPT-5 variant, optimised for speed and cost.
+    #[serde(rename = "gpt-5-mini")]
     Gpt5Mini,
 
     // ── Gemini models ────────────────────────────────────────────────────────
-    /// Gemini 3.1 Pro — most capable Gemini 3.1 model.
+    #[serde(rename = "gemini-3.1-pro")]
     Gemini31Pro,
-    /// Gemini 3.1 Flash Lite — ultra-fast, lightweight Gemini 3.1 variant.
+    #[serde(rename = "gemini-3.1-flash-lite")]
     Gemini31FlashLite,
-    /// Gemini 3.0 Pro — full-capability Gemini 3.0 model.
+    #[serde(rename = "gemini-3.0-pro")]
     Gemini30Pro,
-    /// Gemini 3.0 Flash — speed-optimised Gemini 3.0 model.
+    #[serde(rename = "gemini-3.0-flash")]
     Gemini30Flash,
-    /// Gemini 2.5 Flash — previous-generation flash model, retained for compatibility.
+    #[serde(rename = "gemini-2.5-flash")]
     Gemini25Flash,
 }
 
@@ -98,42 +98,37 @@ impl fmt::Display for AgentModel {
 /// Codex model is a logic error that the parser should reject.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum BoostMode {
-    // ── Claude boosts ────────────────────────────────────────────────────────
-    /// Enables Claude's extended-thinking chain-of-thought scratchpad.
+    #[serde(rename = "extended-thinking")]
     ExtendedThinking,
-    /// Low-effort budget: minimal reasoning tokens, fastest response.
+    #[serde(rename = "effort-low")]
     EffortLow,
-    /// Medium-effort budget: balanced reasoning depth and latency.
+    #[serde(rename = "effort-medium")]
     EffortMedium,
-    /// High-effort budget: maximum reasoning tokens, slowest but most thorough.
+    #[serde(rename = "effort-high")]
     EffortHigh,
-    /// Activates the 1 M-token extended-context window on supported Claude models.
+    #[serde(rename = "context-1m")]
     Context1M,
-    /// Opus planning pass: runs a dedicated planning step before execution.
+    #[serde(rename = "opus-plan")]
     OpusPlan,
-
-    // ── Codex reasoning levels ───────────────────────────────────────────────
-    /// No reasoning summary; raw generation only.
+    #[serde(rename = "reasoning-none")]
     ReasoningNone,
-    /// Low reasoning effort; brief internal scratchpad.
+    #[serde(rename = "reasoning-low")]
     ReasoningLow,
-    /// Medium reasoning effort; default for most Codex tasks.
+    #[serde(rename = "reasoning-medium")]
     ReasoningMedium,
-    /// High reasoning effort; longer internal scratchpad.
+    #[serde(rename = "reasoning-high")]
     ReasoningHigh,
-    /// Extra-high reasoning effort; maximum Codex internal reasoning budget.
+    #[serde(rename = "reasoning-xhigh")]
     ReasoningXHigh,
-
-    // ── Gemini thinking modes ─────────────────────────────────────────────────
-    /// Minimal thinking tokens; near-instant responses.
+    #[serde(rename = "thinking-minimal")]
     ThinkingMinimal,
-    /// Low thinking budget; lightweight multi-step reasoning.
+    #[serde(rename = "thinking-low")]
     ThinkingLow,
-    /// Medium thinking budget; standard Gemini reasoning depth.
+    #[serde(rename = "thinking-medium")]
     ThinkingMedium,
-    /// High thinking budget; extended Gemini reasoning pass.
+    #[serde(rename = "thinking-high")]
     ThinkingHigh,
-    /// Deep Think mode: full Gemini reasoning with the largest thinking budget.
+    #[serde(rename = "deep-think")]
     DeepThink,
 }
 

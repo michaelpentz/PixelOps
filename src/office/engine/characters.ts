@@ -152,24 +152,46 @@ export function updateCharacter(
         }
         const seat = seats.get(ch.seatId);
         if (seat) {
-          // Walk to one tile below the seat to avoid passing through the desk
-          const approachRow = seat.seatRow + 1;
-          const path = findPath(ch.tileCol, ch.tileRow, seat.seatCol, approachRow, tileMap, blockedTiles);
-          if (path.length > 0) {
-            ch.path = path;
-            ch.moveProgress = 0;
-            ch.state = CharacterState.WALK;
-            ch.frame = 0;
-            ch.frameTimer = 0;
-          } else if (ch.tileCol === seat.seatCol && (ch.tileRow === approachRow || ch.tileRow === seat.seatRow)) {
-            // Already adjacent — sit down
+          // Already at or adjacent to seat — sit down directly
+          const dx = Math.abs(ch.tileCol - seat.seatCol);
+          const dy = Math.abs(ch.tileRow - seat.seatRow);
+          if (dx + dy <= 1) {
             ch.tileCol = seat.seatCol;
             ch.tileRow = seat.seatRow;
             const center = tileCenter(seat.seatCol, seat.seatRow);
             ch.x = center.x;
             ch.y = center.y;
             sitDown(ch, seat.facingDir);
+            break;
+          }
+          // Try multiple approach directions
+          const approaches = [
+            { col: seat.seatCol, row: seat.seatRow + 1 },
+            { col: seat.seatCol, row: seat.seatRow - 1 },
+            { col: seat.seatCol - 1, row: seat.seatRow },
+            { col: seat.seatCol + 1, row: seat.seatRow },
+            { col: seat.seatCol, row: seat.seatRow }, // direct to seat
+          ];
+          let bestPath: Array<{ col: number; row: number }> = [];
+          for (const approach of approaches) {
+            const path = findPath(ch.tileCol, ch.tileRow, approach.col, approach.row, tileMap, blockedTiles);
+            if (path.length > 0 && (bestPath.length === 0 || path.length < bestPath.length)) {
+              bestPath = path;
+            }
+          }
+          if (bestPath.length > 0) {
+            ch.path = bestPath;
+            ch.moveProgress = 0;
+            ch.state = CharacterState.WALK;
+            ch.frame = 0;
+            ch.frameTimer = 0;
           } else {
+            // Teleport fallback — never sit on floor
+            ch.tileCol = seat.seatCol;
+            ch.tileRow = seat.seatRow;
+            const center = tileCenter(seat.seatCol, seat.seatRow);
+            ch.x = center.x;
+            ch.y = center.y;
             sitDown(ch, seat.facingDir);
           }
         }
@@ -182,10 +204,22 @@ export function updateCharacter(
         if (ch.wanderCount >= ch.wanderLimit && ch.seatId) {
           const seat = seats.get(ch.seatId);
           if (seat) {
-            const approachRow2 = seat.seatRow + 1;
-            const path = findPath(ch.tileCol, ch.tileRow, seat.seatCol, approachRow2, tileMap, blockedTiles);
-            if (path.length > 0) {
-              ch.path = path;
+            const approaches = [
+              { col: seat.seatCol, row: seat.seatRow + 1 },
+              { col: seat.seatCol, row: seat.seatRow - 1 },
+              { col: seat.seatCol - 1, row: seat.seatRow },
+              { col: seat.seatCol + 1, row: seat.seatRow },
+              { col: seat.seatCol, row: seat.seatRow },
+            ];
+            let bestPath: Array<{ col: number; row: number }> = [];
+            for (const approach of approaches) {
+              const path = findPath(ch.tileCol, ch.tileRow, approach.col, approach.row, tileMap, blockedTiles);
+              if (path.length > 0 && (bestPath.length === 0 || path.length < bestPath.length)) {
+                bestPath = path;
+              }
+            }
+            if (bestPath.length > 0) {
+              ch.path = bestPath;
               ch.moveProgress = 0;
               ch.state = CharacterState.WALK;
               ch.frame = 0;
@@ -236,38 +270,53 @@ export function updateCharacter(
             sitDown(ch);
           } else {
             const seat = seats.get(ch.seatId);
-            if (seat && ch.tileCol === seat.seatCol && ch.tileRow === seat.seatRow) {
-              // Already at seat tile
-              sitDown(ch, seat.facingDir);
-            } else if (seat && ch.tileCol === seat.seatCol && ch.tileRow === seat.seatRow + 1) {
-              // Arrived one tile below seat — sit directly at current position
-              // Don't teleport up — just sit where we are with the offset
-              sitDown(ch, seat.facingDir);
+            if (seat) {
+              const dx = Math.abs(ch.tileCol - seat.seatCol);
+              const dy = Math.abs(ch.tileRow - seat.seatRow);
+              if (dx + dy <= 1) {
+                // At or adjacent to seat — snap to seat tile and sit
+                ch.tileCol = seat.seatCol;
+                ch.tileRow = seat.seatRow;
+                const seatCenter = tileCenter(seat.seatCol, seat.seatRow);
+                ch.x = seatCenter.x;
+                ch.y = seatCenter.y;
+                sitDown(ch, seat.facingDir);
+              } else {
+                ch.state = CharacterState.IDLE;
+              }
             } else {
               ch.state = CharacterState.IDLE;
             }
           }
         } else {
-          // Check if arrived at assigned seat — sit down for a rest before wandering again
+          // Check if arrived at or adjacent to assigned seat — sit down for a rest
           if (ch.seatId) {
             const seat = seats.get(ch.seatId);
-            if (seat && ch.tileCol === seat.seatCol && ch.tileRow === seat.seatRow) {
-              sitDown(ch, seat.facingDir);
-              // seatTimer < 0 is a sentinel from setAgentActive(false) meaning
-              // "turn just ended" — skip the long rest so idle transition is immediate
-              if (ch.seatTimer < 0) {
-                ch.seatTimer = 0;
-              } else {
-                ch.seatTimer = randomRange(SEAT_REST_MIN_SEC, SEAT_REST_MAX_SEC);
+            if (seat) {
+              const sdx = Math.abs(ch.tileCol - seat.seatCol);
+              const sdy = Math.abs(ch.tileRow - seat.seatRow);
+              if (sdx + sdy <= 1) {
+                // Snap to seat tile
+                ch.tileCol = seat.seatCol;
+                ch.tileRow = seat.seatRow;
+                const sc = tileCenter(seat.seatCol, seat.seatRow);
+                ch.x = sc.x;
+                ch.y = sc.y;
+                sitDown(ch, seat.facingDir);
+                if (ch.seatTimer < 0) {
+                  ch.seatTimer = 0;
+                } else {
+                  ch.seatTimer = randomRange(SEAT_REST_MIN_SEC, SEAT_REST_MAX_SEC);
+                }
+                ch.wanderCount = 0;
+                ch.wanderLimit = randomInt(
+                  WANDER_MOVES_BEFORE_REST_MIN,
+                  WANDER_MOVES_BEFORE_REST_MAX,
+                );
+                ch.frame = 0;
+                ch.frameTimer = 0;
+                break;
               }
-              ch.wanderCount = 0;
-              ch.wanderLimit = randomInt(
-                WANDER_MOVES_BEFORE_REST_MIN,
-                WANDER_MOVES_BEFORE_REST_MAX,
-              );
-              ch.frame = 0;
-              ch.frameTimer = 0;
-              break;
             }
           }
           ch.state = CharacterState.IDLE;
