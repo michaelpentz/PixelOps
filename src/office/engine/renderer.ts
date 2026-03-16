@@ -282,12 +282,16 @@ export function renderScene(
     }
 
     // Anchor at bottom-center of character — sitting offset already baked into ch.y
-    const drawX = Math.round(offsetX + ch.x * zoom - cached.width / 2);
-    // Add a gentle 1px bob when typing (active) to make the working state visible
-    const typingBob = (ch.state === CharacterState.TYPE && ch.isActive)
-      ? Math.round(Math.sin(ch.frameTimer * 4) * zoom * 0.5)
-      : 0;
-    const drawY = Math.round(offsetY + ch.y * zoom - cached.height) + typingBob;
+    // Subtle seated typing motion for active agents
+    let typingOffsetX = 0;
+    let typingOffsetY = 0;
+    if (ch.state === CharacterState.TYPE && ch.isActive) {
+      const t = performance.now() / 1000 + ch.id * 1.7; // smooth continuous time, offset per agent
+      typingOffsetY = Math.round(Math.sin(t * 3.5) * zoom * 0.4);
+      typingOffsetX = Math.round(Math.sin(t * 2.2 + 0.8) * zoom * 0.25);
+    }
+    const drawX = Math.round(offsetX + ch.x * zoom - cached.width / 2) + typingOffsetX;
+    const drawY = Math.round(offsetY + ch.y * zoom - cached.height) + typingOffsetY;
 
     // Sort characters by bottom of their tile (not center) so they render
     // in front of same-row furniture (e.g. chairs) but behind furniture
