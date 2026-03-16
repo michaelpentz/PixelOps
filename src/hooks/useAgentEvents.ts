@@ -7,6 +7,8 @@ import type { AgentEvent, DashboardStats, LogEntry } from '../types/events';
 /** External CLI agent IDs that get delayed idle transitions */
 const EXTERNAL_CLI_AGENTS = new Set(['codex-cli', 'gemini-cli', 'external-cli']);
 const MIN_ACTIVE_MS = 5000;
+/** How long an idle subagent lingers before being removed from the map */
+const SUBAGENT_IDLE_MS = 8000;
 
 // Shared helper: apply an AgentEvent to the agent-states map
 function applyEventToStates(
@@ -51,8 +53,8 @@ export function useAgentStates(): Map<string, AgentState> {
   const [states, setStates] = useState<Map<string, AgentState>>(new Map());
   const idleTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
-  /** Schedule a delayed idle transition for an external CLI agent */
-  const scheduleDelayedIdle = (agentId: string) => {
+  /** Schedule a delayed removal for an agent going idle */
+  const scheduleDelayedRemoval = (agentId: string, delayMs: number) => {
     // Clear any existing timer
     const existing = idleTimersRef.current.get(agentId);
     if (existing) clearTimeout(existing);
@@ -61,12 +63,14 @@ export function useAgentStates(): Map<string, AgentState> {
       idleTimersRef.current.delete(agentId);
       setStates((prev) => {
         const agent = prev.get(agentId);
-        if (!agent || agent.status === 'idle') return prev;
+        if (!agent) return prev;
+        // Only remove if still idle (may have become active again)
+        if (agent.status !== 'idle') return prev;
         const next = new Map(prev);
-        next.set(agentId, { ...agent, status: 'idle', station: 'command' });
+        next.delete(agentId);
         return next;
       });
-    }, MIN_ACTIVE_MS);
+    }, delayMs);
     idleTimersRef.current.set(agentId, timer);
   };
 
@@ -74,10 +78,14 @@ export function useAgentStates(): Map<string, AgentState> {
     let unlisten: UnlistenFn | null = null;
 
     const setup = async () => {
-      // Seed initial state from backend
+      // Seed initial state from backend, filtering out idle subagents
+      // (finished agents from earlier in the session)
       try {
         const initial = await invoke<AgentState[]>('get_agent_states');
-        setStates(new Map(initial.map((s) => [s.agentId, s])));
+        const active = initial.filter(
+          (s) => s.status !== 'idle' || s.agentId === 'main',
+        );
+        setStates(new Map(active.map((s) => [s.agentId, s])));
       } catch {
         // backend may not be running yet; continue
       }
@@ -86,17 +94,27 @@ export function useAgentStates(): Map<string, AgentState> {
       unlisten = await listen<AgentEvent>('agent-event', (event) => {
         const e = event.payload;
 
-        // For external CLI agents going idle, schedule a delayed transition
-        if (EXTERNAL_CLI_AGENTS.has(e.agentId) && e.status === 'idle') {
+        if (e.status === 'idle' && e.agentId !== 'main') {
           setStates((prev) => {
             const existing = prev.get(e.agentId);
-            // Only delay if the agent was previously active
+            // Only schedule removal if the agent was previously active
             if (existing && existing.status !== 'idle') {
-              scheduleDelayedIdle(e.agentId);
+              const delay = EXTERNAL_CLI_AGENTS.has(e.agentId)
+                ? MIN_ACTIVE_MS
+                : SUBAGENT_IDLE_MS;
+              scheduleDelayedRemoval(e.agentId, delay);
             }
             return applyEventToStates(prev, e);
           });
         } else {
+          // Agent became active — cancel any pending removal
+          if (e.status !== 'idle') {
+            const pending = idleTimersRef.current.get(e.agentId);
+            if (pending) {
+              clearTimeout(pending);
+              idleTimersRef.current.delete(e.agentId);
+            }
+          }
           setStates((prev) => applyEventToStates(prev, e));
         }
       });
@@ -286,6 +304,122 @@ export function useActiveIntegrations(): Set<string> {
   }, []);
 
   return integrations;
+}
+
+export function useActiveMCP(): Set<string> {
+  const [mcpServers, setMcpServers] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let unlisten: UnlistenFn | null = null;
+
+    const fetchMCP = async () => {
+      try {
+        const active = await invoke<string[]>('get_active_mcp_servers');
+        setMcpServers(new Set(active));
+      } catch {
+        // ignore
+      }
+    };
+
+    const throttledFetch = () => void fetchMCP();
+
+    const setup = async () => {
+      await fetchMCP();
+
+      unlisten = await listen<AgentEvent>('agent-event', (event) => {
+        const e = event.payload;
+        if (e.mcpServer) {
+          setMcpServers((prev) => {
+            if (prev.has(e.mcpServer!)) return prev;
+            const next = new Set(prev);
+            next.add(e.mcpServer!);
+            return next;
+          });
+        }
+        void throttledFetch;
+      });
+    };
+
+    void setup();
+
+    // Track MCP servers from simulation events
+    const simHandler = (e: Event) => {
+      const evt = (e as CustomEvent<AgentEvent>).detail;
+      if (!evt.mcpServer) return;
+      setMcpServers((prev) => {
+        if (prev.has(evt.mcpServer!)) return prev;
+        const next = new Set(prev);
+        next.add(evt.mcpServer!);
+        return next;
+      });
+    };
+    window.addEventListener('sim-agent-event', simHandler);
+
+    return () => {
+      unlisten?.();
+      window.removeEventListener('sim-agent-event', simHandler);
+    };
+  }, []);
+
+  return mcpServers;
+}
+
+export function useActiveSkills(): Set<string> {
+  const [skills, setSkills] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let unlisten: UnlistenFn | null = null;
+
+    const fetchSkills = async () => {
+      try {
+        const active = await invoke<string[]>('get_active_skills');
+        setSkills(new Set(active));
+      } catch {
+        // ignore
+      }
+    };
+
+    const throttledFetch = () => void fetchSkills();
+
+    const setup = async () => {
+      await fetchSkills();
+
+      unlisten = await listen<AgentEvent>('agent-event', (event) => {
+        const e = event.payload;
+        if (e.skillActive) {
+          setSkills((prev) => {
+            if (prev.has(e.skillActive!)) return prev;
+            const next = new Set(prev);
+            next.add(e.skillActive!);
+            return next;
+          });
+        }
+        void throttledFetch;
+      });
+    };
+
+    void setup();
+
+    // Track skills from simulation events
+    const simHandler = (e: Event) => {
+      const evt = (e as CustomEvent<AgentEvent>).detail;
+      if (!evt.skillActive) return;
+      setSkills((prev) => {
+        if (prev.has(evt.skillActive!)) return prev;
+        const next = new Set(prev);
+        next.add(evt.skillActive!);
+        return next;
+      });
+    };
+    window.addEventListener('sim-agent-event', simHandler);
+
+    return () => {
+      unlisten?.();
+      window.removeEventListener('sim-agent-event', simHandler);
+    };
+  }, []);
+
+  return skills;
 }
 
 export function useAgentEvents(onEvent: (event: AgentEvent) => void): void {
